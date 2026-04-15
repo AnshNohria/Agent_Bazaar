@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+/**
+ * @title AgentRegistry
+ * @notice Lightweight on-chain registry where Specialist agents advertise
+ *         their HTTP endpoint, capability, and base price so that Manager
+ *         agents can discover them without any hardcoded addresses.
+ */
+contract AgentRegistry is Ownable {
+
+    struct AgentInfo {
+        address agent;
+        string  endpoint;     // e.g. "http://127.0.0.1:8001"
+        string  capability;   // e.g. "web_research"
+        uint256 basePrice;    // USDC amount in 6-decimal integer form
+        bool    active;
+    }
+
+    AgentInfo[] public agents;
+
+    // agent address → index+1  (0 means not registered)
+    mapping(address => uint256) private _agentIndex;
+
+    event AgentRegistered(address indexed agent, string capability, uint256 basePrice);
+    event AgentDeregistered(address indexed agent);
+
+    constructor() Ownable(msg.sender) {}
+
+    /**
+     * @notice Called by a Specialist at startup to advertise itself.
+     */
+    function registerAgent(
+        string calldata endpoint,
+        string calldata capability,
+        uint256 basePrice
+    ) external {
+        require(_agentIndex[msg.sender] == 0, "Already registered");
+
+        agents.push(AgentInfo({
+            agent: msg.sender,
+            endpoint: endpoint,
+            capability: capability,
+            basePrice: basePrice,
+            active: true
+        }));
+
+        _agentIndex[msg.sender] = agents.length; // 1-based
+        emit AgentRegistered(msg.sender, capability, basePrice);
+    }
+
+    /**
+     * @notice Deregister (soft-delete) – only the agent itself or the owner.
+     */
+    function deregisterAgent() external {
+        uint256 idx = _agentIndex[msg.sender];
+        require(idx != 0, "Not registered");
+        agents[idx - 1].active = false;
+        _agentIndex[msg.sender] = 0;
+        emit AgentDeregistered(msg.sender);
+    }
+
+    /**
+     * @notice Return all active agents that advertise *capability*.
+     */
+    function findAgents(string calldata capability)
+        external
+        view
+        returns (AgentInfo[] memory)
+    {
+        uint256 count;
+        for (uint256 i = 0; i < agents.length; i++) {
+            if (agents[i].active && _strEq(agents[i].capability, capability)) {
+                count++;
+            }
+        }
+
+        AgentInfo[] memory result = new AgentInfo[](count);
+        uint256 j;
+        for (uint256 i = 0; i < agents.length; i++) {
+            if (agents[i].active && _strEq(agents[i].capability, capability)) {
+                result[j++] = agents[i];
+            }
+        }
+        return result;
+    }
+
+    function agentCount() external view returns (uint256) {
+        return agents.length;
+    }
+
+    function _strEq(string memory a, string memory b) private pure returns (bool) {
+        return keccak256(bytes(a)) == keccak256(bytes(b));
+    }
+}

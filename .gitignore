@@ -1,0 +1,29 @@
+# Secrets
+.env
+wallet.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Foundry
+out/
+cache/
+lib/
+
+# Node (if any)
+node_modules/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
