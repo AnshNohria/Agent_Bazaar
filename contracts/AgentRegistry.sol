@@ -17,6 +17,8 @@ contract AgentRegistry is Ownable {
         string  capability;   // e.g. "web_research"
         uint256 basePrice;    // USDC amount in 6-decimal integer form
         bool    active;
+        string  name;         // Agent-chosen display name
+        string  role;         // e.g. manager / specialist / researcher
     }
 
     AgentInfo[] public agents;
@@ -24,7 +26,14 @@ contract AgentRegistry is Ownable {
     // agent address → index+1  (0 means not registered)
     mapping(address => uint256) private _agentIndex;
 
-    event AgentRegistered(address indexed agent, string capability, uint256 basePrice);
+    event AgentRegistered(
+        address indexed agent,
+        string capability,
+        uint256 basePrice,
+        string name,
+        string role
+    );
+    event AgentIdentityUpdated(address indexed agent, string name, string role);
     event AgentDeregistered(address indexed agent);
 
     constructor() Ownable(msg.sender) {}
@@ -37,18 +46,78 @@ contract AgentRegistry is Ownable {
         string calldata capability,
         uint256 basePrice
     ) external {
-        require(_agentIndex[msg.sender] == 0, "Already registered");
+        _registerAgent(
+            msg.sender,
+            endpoint,
+            capability,
+            basePrice,
+            "Unnamed Agent",
+            "specialist"
+        );
+    }
+
+    /**
+     * @notice Register with explicit identity details.
+     */
+    function registerAgentWithProfile(
+        string calldata endpoint,
+        string calldata capability,
+        uint256 basePrice,
+        string calldata name,
+        string calldata role
+    ) external {
+        _registerAgent(msg.sender, endpoint, capability, basePrice, name, role);
+    }
+
+    /**
+     * @notice Update your display name and role after registration.
+     */
+    function updateAgentIdentity(string calldata name, string calldata role) external {
+        uint256 idx = _agentIndex[msg.sender];
+        require(idx != 0, "Not registered");
+        require(bytes(name).length > 0, "Name required");
+        require(bytes(role).length > 0, "Role required");
+
+        AgentInfo storage info = agents[idx - 1];
+        info.name = name;
+        info.role = role;
+
+        emit AgentIdentityUpdated(msg.sender, name, role);
+    }
+
+    /**
+     * @notice Return one registered agent by wallet address.
+     */
+    function getAgentByAddress(address agent) external view returns (AgentInfo memory) {
+        uint256 idx = _agentIndex[agent];
+        require(idx != 0, "Not registered");
+        return agents[idx - 1];
+    }
+
+    function _registerAgent(
+        address agent,
+        string memory endpoint,
+        string memory capability,
+        uint256 basePrice,
+        string memory name,
+        string memory role
+    ) internal {
+        require(_agentIndex[agent] == 0, "Already registered");
+        require(bytes(name).length > 0, "Name required");
+        require(bytes(role).length > 0, "Role required");
 
         agents.push(AgentInfo({
-            agent: msg.sender,
+            agent: agent,
             endpoint: endpoint,
             capability: capability,
             basePrice: basePrice,
-            active: true
+            active: true,
+            name: name,
+            role: role
         }));
 
-        _agentIndex[msg.sender] = agents.length; // 1-based
-        emit AgentRegistered(msg.sender, capability, basePrice);
+        _agentIndex[agent] = agents.length; // 1-based
+        emit AgentRegistered(agent, capability, basePrice, name, role);
     }
 
     /**

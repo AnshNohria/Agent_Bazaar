@@ -34,11 +34,16 @@ class DiscoverAgentsTool(BaseTool):
 
             entries = []
             for agent_tuple in raw:
+                name = agent_tuple[5] if len(agent_tuple) > 5 else None
+                role = agent_tuple[6] if len(agent_tuple) > 6 else None
+
                 entry = AgentRegistryEntry(
                     agent_address=agent_tuple[0],
                     endpoint=agent_tuple[1],
                     capability=agent_tuple[2],
                     base_price=wei_to_usdc(agent_tuple[3]),
+                    name=name,
+                    role=role,
                 )
                 entries.append(entry.model_dump())
 

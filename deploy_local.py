@@ -72,11 +72,29 @@ def mint_and_transfer(w3, usdc_addr, usdc_abi, from_key, to_addr, amount):
     w3.eth.wait_for_transaction_receipt(tx_hash)
 
 
-def register_specialist(w3, registry_addr, registry_abi, specialist_key, endpoint, capability, base_price):
+def register_specialist(
+    w3,
+    registry_addr,
+    registry_abi,
+    specialist_key,
+    endpoint,
+    capability,
+    base_price,
+    name="Local Specialist",
+    role="specialist",
+):
     """Register the specialist on the AgentRegistry."""
     account = Account.from_key(specialist_key)
     registry = w3.eth.contract(address=registry_addr, abi=registry_abi)
-    tx = registry.functions.registerAgent(endpoint, capability, base_price).build_transaction({
+
+    try:
+        register_fn = registry.functions.registerAgentWithProfile(
+            endpoint, capability, base_price, name, role
+        )
+    except Exception:
+        register_fn = registry.functions.registerAgent(endpoint, capability, base_price)
+
+    tx = register_fn.build_transaction({
         "from": account.address,
         "nonce": w3.eth.get_transaction_count(account.address),
         "gas": 300_000,
@@ -142,7 +160,12 @@ def main():
     print("Registering Specialist on AgentRegistry...")
     register_specialist(
         w3, registry_addr, registry_artifact["abi"],
-        specialist_key, "http://127.0.0.1:8001", "web_research", 30_000,
+        specialist_key,
+        "http://127.0.0.1:8001",
+        "web_research",
+        30_000,
+        "Anvil Specialist",
+        "specialist",
     )
 
     # ── Write .env ───────────────────────────────────────────

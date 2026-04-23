@@ -19,6 +19,60 @@ contract AgentRegistryTest is Test {
         registry.registerAgent("http://localhost:8001", "web_research", 30_000);
 
         assertEq(registry.agentCount(), 1);
+
+        AgentRegistry.AgentInfo memory info = registry.getAgentByAddress(specialist1);
+        assertEq(info.name, "Unnamed Agent");
+        assertEq(info.role, "specialist");
+    }
+
+    function test_registerAgentWithProfile() public {
+        vm.prank(specialist1);
+        registry.registerAgentWithProfile(
+            "http://localhost:8001",
+            "web_research",
+            30_000,
+            "Ravi",
+            "researcher"
+        );
+
+        AgentRegistry.AgentInfo memory info = registry.getAgentByAddress(specialist1);
+        assertEq(info.name, "Ravi");
+        assertEq(info.role, "researcher");
+    }
+
+    function test_updateAgentIdentity() public {
+        vm.startPrank(specialist1);
+        registry.registerAgent("http://localhost:8001", "web_research", 30_000);
+        registry.updateAgentIdentity("IT Manager", "manager");
+        vm.stopPrank();
+
+        AgentRegistry.AgentInfo memory info = registry.getAgentByAddress(specialist1);
+        assertEq(info.name, "IT Manager");
+        assertEq(info.role, "manager");
+    }
+
+    function test_profile_requires_name_and_role() public {
+        vm.startPrank(specialist1);
+
+        vm.expectRevert("Name required");
+        registry.registerAgentWithProfile(
+            "http://localhost:8001",
+            "web_research",
+            30_000,
+            "",
+            "specialist"
+        );
+
+        vm.expectRevert("Role required");
+        registry.registerAgentWithProfile(
+            "http://localhost:8001",
+            "web_research",
+            30_000,
+            "Alice",
+            ""
+        );
+
+        vm.stopPrank();
     }
 
     function test_findAgents_by_capability() public {

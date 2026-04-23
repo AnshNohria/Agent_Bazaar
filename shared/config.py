@@ -10,6 +10,14 @@ from dotenv import load_dotenv
 ROOT_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT_DIR / ".env")
 
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name, str(default))
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return default
+
 # ── LLM ──────────────────────────────────────────────────────
 GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
@@ -29,6 +37,15 @@ ALCHEMY_WSS_URL: str = os.getenv(
 DEPLOYER_PRIVATE_KEY: str = os.getenv("DEPLOYER_PRIVATE_KEY", "")
 MANAGER_PRIVATE_KEY: str = os.getenv("MANAGER_PRIVATE_KEY", "")
 SPECIALIST_PRIVATE_KEY: str = os.getenv("SPECIALIST_PRIVATE_KEY", "")
+ORACLE_PRIVATE_KEY: str = os.getenv("ORACLE_PRIVATE_KEY", "")
+
+# ── Agent identity/profile defaults ──────────────────────────
+MANAGER_NAME: str = os.getenv("MANAGER_NAME", "Manager Agent")
+MANAGER_ROLE: str = os.getenv("MANAGER_ROLE", "manager")
+SPECIALIST_NAME: str = os.getenv("SPECIALIST_NAME", "Specialist Agent")
+SPECIALIST_ROLE: str = os.getenv("SPECIALIST_ROLE", "specialist")
+SPECIALIST_CAPABILITY: str = os.getenv("SPECIALIST_CAPABILITY", "web_research")
+SPECIALIST_BASE_PRICE_USDC: float = _env_float("SPECIALIST_BASE_PRICE_USDC", 0.03)
 
 # ── Contract addresses (populated after deployment) ──────────
 AGENT_REGISTRY_ADDRESS: str = os.getenv("AGENT_REGISTRY_ADDRESS", "")
@@ -47,9 +64,6 @@ SPECIALIST_PORT: int = int(os.getenv("SPECIALIST_PORT", "8001"))
 # ── Oracle fallback server ───────────────────────────────────
 ORACLE_HOST: str = os.getenv("ORACLE_HOST", "127.0.0.1")
 ORACLE_PORT: int = int(os.getenv("ORACLE_PORT", "8002"))
-
-# ── Oracle ────────────────────────────────────────────────────
-ORACLE_PRIVATE_KEY: str = os.getenv("ORACLE_PRIVATE_KEY", "")
 
 # ── Protocol constants ───────────────────────────────────────
 HASH_DEADLINE_SECONDS: int = 2 * 60 * 60       # 2 hours

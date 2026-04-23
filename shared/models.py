@@ -117,3 +117,5 @@ class AgentRegistryEntry(BaseModel):
     endpoint: str
     capability: str
     base_price: float
+    name: Optional[str] = None
+    role: Optional[str] = None

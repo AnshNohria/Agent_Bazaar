@@ -19,9 +19,13 @@ import uvicorn
 from shared.blockchain import get_registry_contract, get_w3, send_tx
 from shared.config import (
     AGENT_REGISTRY_ADDRESS,
+    SPECIALIST_BASE_PRICE_USDC,
+    SPECIALIST_CAPABILITY,
     SPECIALIST_HOST,
+    SPECIALIST_NAME,
     SPECIALIST_PORT,
     SPECIALIST_PRIVATE_KEY,
+    SPECIALIST_ROLE,
     usdc_to_wei,
 )
 from specialist.listener import listen_and_execute
@@ -29,9 +33,6 @@ from specialist.server import app
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
 logger = logging.getLogger("specialist")
-
-BASE_PRICE_USDC = 0.03
-
 
 def _specialist_address() -> str:
     from eth_account import Account
@@ -47,18 +48,40 @@ def register_on_chain():
     w3 = get_w3()
     registry = get_registry_contract(w3)
     endpoint = f"http://{SPECIALIST_HOST}:{SPECIALIST_PORT}"
-    capability = "web_research"
-    base_price = usdc_to_wei(BASE_PRICE_USDC)
+    capability = SPECIALIST_CAPABILITY
+    base_price = usdc_to_wei(SPECIALIST_BASE_PRICE_USDC)
 
     try:
         tx = send_tx(
             w3,
-            registry.functions.registerAgent(endpoint, capability, base_price),
+            registry.functions.registerAgentWithProfile(
+                endpoint,
+                capability,
+                base_price,
+                SPECIALIST_NAME,
+                SPECIALIST_ROLE,
+            ),
             SPECIALIST_PRIVATE_KEY,
         )
-        logger.info("Registered on AgentRegistry: tx=%s", tx)
+        logger.info(
+            "Registered on AgentRegistry as '%s' (%s): tx=%s",
+            SPECIALIST_NAME,
+            SPECIALIST_ROLE,
+            tx,
+        )
     except Exception as e:
-        logger.warning("Registration failed (may already be registered): %s", e)
+        logger.warning(
+            "Profile registration failed (%s) - retrying legacy registerAgent", e
+        )
+        try:
+            tx = send_tx(
+                w3,
+                registry.functions.registerAgent(endpoint, capability, base_price),
+                SPECIALIST_PRIVATE_KEY,
+            )
+            logger.info("Registered on AgentRegistry (legacy ABI): tx=%s", tx)
+        except Exception as legacy_error:
+            logger.warning("Registration failed (may already be registered): %s", legacy_error)
 
 
 def start_server():

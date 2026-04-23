@@ -7,6 +7,7 @@ from typing import Type
 
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field
+from web3._utils.events import EventLogErrorFlags
 
 from shared.blockchain import (
     approve_usdc,
@@ -76,7 +77,10 @@ class FundEscrowTool(BaseTool):
 
             receipt = w3.eth.get_transaction_receipt(tx_hash)
             try:
-                logs = escrow.events.JobCreated().process_receipt(receipt)
+                logs = escrow.events.JobCreated().process_receipt(
+                    receipt,
+                    errors=EventLogErrorFlags.Discard,
+                )
                 job_id = logs[0]["args"]["jobId"] if logs else "unknown"
             except Exception:
                 job_id = escrow.functions.nextJobId().call() - 1
