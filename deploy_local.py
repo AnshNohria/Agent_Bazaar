@@ -5,11 +5,9 @@ Usage:
     2. Run this:     python deploy_local.py
 
 This script:
-  - Deploys a MockUSDC token
-  - Deploys AgentRegistry and AgentEscrow
-  - Funds the Manager and Specialist wallets with ETH and USDC
-  - Registers the Specialist on the AgentRegistry
-  - Writes all addresses to .env
+  - Deploys BazaarFactory (which creates AgentRegistry + AgentEscrow)
+  - Registers sample agents on the AgentRegistry with base ETH prices
+  - Writes BAZAAR_FACTORY_ADDRESS (plus derived addresses) to .env
 """
 
 from __future__ import annotations
@@ -29,6 +27,7 @@ ANVIL_KEYS = [
     "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",  # [1] manager
     "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",  # [2] specialist
     "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6",  # [3] oracle
+    "0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a",  # [4] researcher
 ]
 
 ANVIL_RPC = "http://127.0.0.1:8545"
@@ -72,19 +71,19 @@ def mint_and_transfer(w3, usdc_addr, usdc_abi, from_key, to_addr, amount):
     w3.eth.wait_for_transaction_receipt(tx_hash)
 
 
-def register_specialist(
+def register_agent(
     w3,
     registry_addr,
     registry_abi,
-    specialist_key,
+    agent_key,
     endpoint,
     capability,
     base_price,
-    name="Local Specialist",
-    role="specialist",
+    name="Agent",
+    role="agent",
 ):
-    """Register the specialist on the AgentRegistry."""
-    account = Account.from_key(specialist_key)
+    """Register any agent on the AgentRegistry."""
+    account = Account.from_key(agent_key)
     registry = w3.eth.contract(address=registry_addr, abi=registry_abi)
 
     try:
@@ -100,7 +99,7 @@ def register_specialist(
         "gas": 300_000,
         "gasPrice": w3.eth.gas_price,
     })
-    signed = w3.eth.account.sign_transaction(tx, specialist_key)
+    signed = w3.eth.account.sign_transaction(tx, agent_key)
     tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
     w3.eth.wait_for_transaction_receipt(tx_hash)
 
@@ -116,56 +115,68 @@ def main():
     manager_key = ANVIL_KEYS[1]
     specialist_key = ANVIL_KEYS[2]
     oracle_key = ANVIL_KEYS[3]
+    researcher_key = ANVIL_KEYS[4]
 
     deployer_addr = Account.from_key(deployer_key).address
     manager_addr = Account.from_key(manager_key).address
     specialist_addr = Account.from_key(specialist_key).address
     oracle_addr = Account.from_key(oracle_key).address
+    researcher_addr = Account.from_key(researcher_key).address
 
-    print(f"Deployer:   {deployer_addr}")
-    print(f"Manager:    {manager_addr}")
-    print(f"Specialist: {specialist_addr}")
-    print(f"Oracle:     {oracle_addr}")
+    print(f"Deployer:    {deployer_addr}")
+    print(f"Manager:     {manager_addr}")
+    print(f"Specialist:  {specialist_addr}")
+    print(f"Oracle:      {oracle_addr}")
+    print(f"Researcher:  {researcher_addr}")
     print()
 
-    # ── Deploy MockUSDC ──────────────────────────────────────
-    print("Deploying MockUSDC...")
-    usdc_artifact = load_artifact("MockUSDC")
-    usdc_addr = deploy_contract(w3, usdc_artifact, deployer_key)
-    print(f"  MockUSDC:       {usdc_addr}")
+    # ── Deploy BazaarFactory (creates Registry + Escrow) ─────
+    print("Deploying BazaarFactory...")
+    factory_artifact = load_artifact("BazaarFactory")
+    factory_addr = deploy_contract(w3, factory_artifact, deployer_key)
+    print(f"  BazaarFactory:  {factory_addr}")
 
-    # ── Deploy AgentRegistry ─────────────────────────────────
-    print("Deploying AgentRegistry...")
-    registry_artifact = load_artifact("AgentRegistry")
-    registry_addr = deploy_contract(w3, registry_artifact, deployer_key)
-    print(f"  AgentRegistry:  {registry_addr}")
+    # Read derived addresses from factory
+    factory = w3.eth.contract(address=factory_addr, abi=factory_artifact["abi"])
+    registry_addr = factory.functions.registry().call()
+    escrow_addr = factory.functions.escrow().call()
+    print(f"  AgentRegistry:  {registry_addr}  (derived from factory)")
+    print(f"  AgentEscrow:    {escrow_addr}  (derived from factory)")
 
-    # ── Deploy AgentEscrow ───────────────────────────────────
-    print("Deploying AgentEscrow...")
-    escrow_artifact = load_artifact("AgentEscrow")
-    escrow_addr = deploy_contract(w3, escrow_artifact, deployer_key, usdc_addr)
-    print(f"  AgentEscrow:    {escrow_addr}")
+    # ── Register agents on-chain ─────────────────────────────
+    registry_abi = load_artifact("AgentRegistry")["abi"]
 
-    # ── Fund wallets with USDC ───────────────────────────────
-    usdc_abi = usdc_artifact["abi"]
-    usdc_amount = 100 * 10**6  # 100 USDC
-
-    print(f"\nFunding Manager with {usdc_amount // 10**6} USDC...")
-    mint_and_transfer(w3, usdc_addr, usdc_abi, deployer_key, manager_addr, usdc_amount)
-
-    print(f"Funding Specialist with {usdc_amount // 10**6} USDC...")
-    mint_and_transfer(w3, usdc_addr, usdc_abi, deployer_key, specialist_addr, usdc_amount)
-
-    # ── Register Specialist on-chain ─────────────────────────
-    print("Registering Specialist on AgentRegistry...")
-    register_specialist(
-        w3, registry_addr, registry_artifact["abi"],
+    print("Registering Specialist agent...")
+    register_agent(
+        w3, registry_addr, registry_abi,
         specialist_key,
         "http://127.0.0.1:8001",
         "web_research",
-        30_000,
+        30_000_000_000_000_000,  # 0.03 ETH
         "Anvil Specialist",
         "specialist",
+    )
+
+    print("Registering Manager agent...")
+    register_agent(
+        w3, registry_addr, registry_abi,
+        manager_key,
+        "http://127.0.0.1:8000",
+        "coordination",
+        50_000_000_000_000_000,  # 0.05 ETH
+        "Anvil Manager",
+        "manager",
+    )
+
+    print("Registering Researcher agent...")
+    register_agent(
+        w3, registry_addr, registry_abi,
+        researcher_key,
+        "http://127.0.0.1:8100",
+        "web_research",
+        25_000_000_000_000_000,  # 0.025 ETH
+        "Anvil Researcher",
+        "researcher",
     )
 
     # ── Write .env ───────────────────────────────────────────
@@ -180,9 +191,12 @@ DEPLOYER_PRIVATE_KEY={deployer_key}
 MANAGER_PRIVATE_KEY={manager_key}
 SPECIALIST_PRIVATE_KEY={specialist_key}
 
+# ── Single factory address (the only address you need) ──
+BAZAAR_FACTORY_ADDRESS={factory_addr}
+
+# ── Derived addresses (auto-resolved from factory, kept for tooling) ──
 AGENT_REGISTRY_ADDRESS={registry_addr}
 AGENT_ESCROW_ADDRESS={escrow_addr}
-USDC_TOKEN_ADDRESS={usdc_addr}
 
 SPECIALIST_HOST=127.0.0.1
 SPECIALIST_PORT=8001
@@ -196,9 +210,9 @@ ORACLE_PRIVATE_KEY={oracle_key}
     env_path.write_text(env_content)
     print(f"\n.env written to {env_path}")
     print("\n✓ Local deployment complete!")
+    print(f"  Factory:   {factory_addr}  ← only address you need")
     print(f"  Registry:  {registry_addr}")
     print(f"  Escrow:    {escrow_addr}")
-    print(f"  MockUSDC:  {usdc_addr}")
 
 
 def _read_existing_env_value(key: str) -> str:

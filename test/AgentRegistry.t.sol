@@ -22,7 +22,7 @@ contract AgentRegistryTest is Test {
 
         AgentRegistry.AgentInfo memory info = registry.getAgentByAddress(specialist1);
         assertEq(info.name, "Unnamed Agent");
-        assertEq(info.role, "specialist");
+        assertEq(info.role, "agent");
     }
 
     function test_registerAgentWithProfile() public {

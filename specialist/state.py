@@ -30,3 +30,14 @@ def get_pending_task_for_manager(manager_address: str) -> Optional[dict]:
             last_key = list(_pending.keys())[-1]
             return {**_pending[last_key], "task_id": last_key}
         return None
+
+_deliveries: dict[int, dict] = {} # job_id -> delivery payload dict
+
+def store_delivery(job_id: int, payload: dict) -> None:
+    with _lock:
+        _deliveries[job_id] = payload
+
+def get_delivery(job_id: int) -> Optional[dict]:
+    with _lock:
+        return _deliveries.get(job_id)
+

@@ -16,34 +16,16 @@ from shared.config import (
     ALCHEMY_WSS_URL,
     AGENT_ESCROW_ADDRESS,
     AGENT_REGISTRY_ADDRESS,
-    USDC_TOKEN_ADDRESS,
+    BAZAAR_FACTORY_ADDRESS,
     get_escrow_abi,
+    get_factory_abi,
     get_registry_abi,
-    usdc_to_wei,
+    resolve_addresses_from_factory,
+    eth_to_wei,
 )
 
 logger = logging.getLogger(__name__)
 
-# ── IERC20 minimal ABI for approve / balanceOf ──────────────
-ERC20_ABI = [
-    {
-        "inputs": [
-            {"name": "spender", "type": "address"},
-            {"name": "amount", "type": "uint256"},
-        ],
-        "name": "approve",
-        "outputs": [{"name": "", "type": "bool"}],
-        "stateMutability": "nonpayable",
-        "type": "function",
-    },
-    {
-        "inputs": [{"name": "account", "type": "address"}],
-        "name": "balanceOf",
-        "outputs": [{"name": "", "type": "uint256"}],
-        "stateMutability": "view",
-        "type": "function",
-    },
-]
 
 
 def get_w3() -> Web3:
@@ -58,27 +40,34 @@ def get_account(private_key: str) -> Account:
 
 
 def get_escrow_contract(w3: Web3 | None = None):
+    resolve_addresses_from_factory()
+    from shared.config import AGENT_ESCROW_ADDRESS as addr
     w3 = w3 or get_w3()
     return w3.eth.contract(
-        address=Web3.to_checksum_address(AGENT_ESCROW_ADDRESS),
+        address=Web3.to_checksum_address(addr),
         abi=get_escrow_abi(),
     )
 
 
 def get_registry_contract(w3: Web3 | None = None):
+    resolve_addresses_from_factory()
+    from shared.config import AGENT_REGISTRY_ADDRESS as addr
     w3 = w3 or get_w3()
     return w3.eth.contract(
-        address=Web3.to_checksum_address(AGENT_REGISTRY_ADDRESS),
+        address=Web3.to_checksum_address(addr),
         abi=get_registry_abi(),
     )
 
 
-def get_usdc_contract(w3: Web3 | None = None):
+def get_factory_contract(w3: Web3 | None = None):
+    """Return a contract instance for the BazaarFactory."""
     w3 = w3 or get_w3()
     return w3.eth.contract(
-        address=Web3.to_checksum_address(USDC_TOKEN_ADDRESS),
-        abi=ERC20_ABI,
+        address=Web3.to_checksum_address(BAZAAR_FACTORY_ADDRESS),
+        abi=get_factory_abi(),
     )
+
+
 
 
 # ── Transaction helpers ──────────────────────────────────────
@@ -114,25 +103,6 @@ def send_tx(w3: Web3, tx_func, private_key: str, value: int = 0) -> str:
         raise RuntimeError(f"Transaction reverted: {tx_hash.hex()}")
     return tx_hash.hex()
 
-
-def approve_usdc(w3: Web3, spender: str, amount_usdc: float, private_key: str) -> str:
-    """Approve the escrow contract to pull USDC from the sender."""
-    usdc = get_usdc_contract(w3)
-    return send_tx(
-        w3,
-        usdc.functions.approve(
-            Web3.to_checksum_address(spender),
-            usdc_to_wei(amount_usdc),
-        ),
-        private_key,
-    )
-
-
-def check_usdc_balance(w3: Web3, address: str) -> float:
-    """Return USDC balance in human-readable units."""
-    usdc = get_usdc_contract(w3)
-    raw = usdc.functions.balanceOf(Web3.to_checksum_address(address)).call()
-    return raw / (10 ** 6)
 
 
 # ── Hashing ──────────────────────────────────────────────────

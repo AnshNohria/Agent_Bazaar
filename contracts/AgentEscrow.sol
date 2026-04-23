@@ -3,11 +3,10 @@ pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /**
  * @title AgentEscrow
- * @notice Holds testnet USDC in escrow between a Manager and a Specialist.
+ * @notice Holds local native ETH in escrow between a Manager and a Specialist.
  *         Implements the full state machine described in the Agent-Bazaar
  *         protocol: createJob → submitWorkHash → approve/dispute/refund.
  *
@@ -17,21 +16,21 @@ import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
  */
 contract AgentEscrow is Ownable, ReentrancyGuard {
 
-    IERC20 public immutable usdc;
+
 
     enum Status {
-        Created,            // 0 – USDC locked, waiting for hash
+        Created,            // 0 – ETH locked, waiting for hash
         HashSubmitted,      // 1 – worker committed hash, delivery timer started
-        Approved,           // 2 – manager approved, USDC released
+        Approved,           // 2 – manager approved, ETH released
         Disputed,           // 3 – dispute raised, awaiting oracle
-        Refunded            // 4 – USDC returned to manager
+        Refunded            // 4 – ETH returned to manager
     }
 
     struct Job {
         uint256 jobId;
         address manager;
         address worker;
-        uint256 amount;           // USDC in 6-decimal integer form
+        uint256 amount;           // Native ETH amount (18-decimal wei)
         bytes32 commitHash;       // SHA-256 of result text (set in State 1)
         Status  status;
         uint256 hashDeadline;     // unix timestamp – worker must hash before this
@@ -58,8 +57,7 @@ contract AgentEscrow is Ownable, ReentrancyGuard {
     event DisputeResolved(uint256 indexed jobId, uint8 verdict);
     event JobRefunded(uint256 indexed jobId);
 
-    constructor(address _usdc) Ownable(msg.sender) {
-        usdc = IERC20(_usdc);
+    constructor() Ownable(msg.sender) {
     }
 
     // ── Core protocol functions ─────────────────────────────
@@ -77,13 +75,11 @@ contract AgentEscrow is Ownable, ReentrancyGuard {
         uint256 amount,
         uint256 hashDeadline,
         address oracleJudge
-    ) external nonReentrant returns (uint256 jobId) {
+    ) external payable nonReentrant returns (uint256 jobId) {
         require(worker != address(0), "Invalid worker");
         require(amount > 0, "Amount must be > 0");
+        require(msg.value == amount, "Sent ETH doesn't match amount");
         require(hashDeadline > block.timestamp, "Deadline in the past");
-
-        bool ok = usdc.transferFrom(msg.sender, address(this), amount);
-        require(ok, "USDC transfer failed");
 
         jobId = nextJobId++;
         jobs[jobId] = Job({
@@ -130,8 +126,8 @@ contract AgentEscrow is Ownable, ReentrancyGuard {
         require(job.status == Status.HashSubmitted || job.status == Status.Disputed, "Wrong status");
 
         job.status = Status.Approved;
-        bool ok = usdc.transfer(job.worker, job.amount);
-        require(ok, "USDC transfer failed");
+        (bool ok, ) = payable(job.worker).call{value: job.amount}("");
+        require(ok, "ETH transfer failed");
 
         emit JobApproved(jobId);
     }
@@ -161,8 +157,8 @@ contract AgentEscrow is Ownable, ReentrancyGuard {
         require(hashExpired || deliveryExpired || oracleRefund, "Refund conditions not met");
 
         job.status = Status.Refunded;
-        bool ok = usdc.transfer(job.manager, job.amount);
-        require(ok, "USDC transfer failed");
+        (bool ok, ) = payable(job.manager).call{value: job.amount}("");
+        require(ok, "ETH transfer failed");
 
         emit JobRefunded(jobId);
     }
@@ -193,13 +189,13 @@ contract AgentEscrow is Ownable, ReentrancyGuard {
 
         if (verdict == 1) {
             job.status = Status.Approved;
-            bool ok = usdc.transfer(job.worker, job.amount);
-            require(ok, "USDC transfer failed");
+            (bool ok, ) = payable(job.worker).call{value: job.amount}("");
+            require(ok, "ETH transfer failed");
             emit JobApproved(jobId);
         } else {
             job.status = Status.Refunded;
-            bool ok = usdc.transfer(job.manager, job.amount);
-            require(ok, "USDC transfer failed");
+            (bool ok, ) = payable(job.manager).call{value: job.amount}("");
+            require(ok, "ETH transfer failed");
             emit JobRefunded(jobId);
         }
     }

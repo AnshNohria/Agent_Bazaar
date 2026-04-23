@@ -9,7 +9,7 @@ from crewai.tools import BaseTool
 from pydantic import BaseModel, Field
 
 from shared.blockchain import get_w3, get_registry_contract
-from shared.config import wei_to_usdc
+from shared.config import wei_to_eth
 from shared.models import AgentRegistryEntry
 
 
@@ -41,7 +41,7 @@ class DiscoverAgentsTool(BaseTool):
                     agent_address=agent_tuple[0],
                     endpoint=agent_tuple[1],
                     capability=agent_tuple[2],
-                    base_price=wei_to_usdc(agent_tuple[3]),
+                    base_price=wei_to_eth(agent_tuple[3]),
                     name=name,
                     role=role,
                 )

@@ -14,15 +14,17 @@ import uuid
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from langchain_groq import ChatGroq
 
-from shared.blockchain import check_usdc_balance, get_w3
+from shared.blockchain import get_w3
 from shared.config import (
     GROQ_API_KEY,
     GROQ_MODEL,
     SPECIALIST_PRIVATE_KEY,
-    usdc_to_wei,
-    wei_to_usdc,
+    SPECIALIST_BASE_PRICE_ETH,
+    eth_to_wei,
+    wei_to_eth,
 )
 from shared.llm_utils import parse_llm_json
 from shared.models import (
@@ -32,13 +34,23 @@ from shared.models import (
     TaskQuote,
     TaskRequest,
 )
-from specialist.state import store_pending_task
+from specialist.state import store_pending_task, get_delivery
 
 logger = logging.getLogger(__name__)
-app = FastAPI(title="Specialist Agent", version="2.0.0")
+app = FastAPI(title="Specialist Agent", version="3.0.0")
 
-BASE_PRICE_USDC = 0.03
-MIN_PRICE_USDC = 0.02
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Pricing is driven by the agent's own config — no hardcoded values.
+# Each agent sets these via env vars or on-chain registration.
+BASE_PRICE_ETH: float = SPECIALIST_BASE_PRICE_ETH
+MIN_PRICE_ETH: float = max(0.001, SPECIALIST_BASE_PRICE_ETH * 0.5)  # floor = 50% of base
 
 _pending_tasks: dict[str, dict] = {}
 
@@ -67,11 +79,12 @@ async def receive_task(
 
     try:
         w3 = get_w3()
-        balance = check_usdc_balance(w3, manager_addr)
-        if balance < request.max_budget:
+        bal = w3.eth.get_balance(w3.to_checksum_address(manager_addr))
+        balance_eth = wei_to_eth(bal)
+        if balance_eth < request.max_budget:
             logger.warning(
-                "Manager USDC balance (%.4f) below budget (%.4f) — proceeding for prototype",
-                balance,
+                "Manager ETH balance (%.4f) below budget (%.4f) — proceeding for prototype",
+                balance_eth,
                 request.max_budget,
             )
     except Exception as e:
@@ -86,9 +99,9 @@ async def receive_task(
         "A Manager agent wants to hire you for a task. You must decide your price.\n\n"
         f"Task type: {request.task}\n"
         f"Topic: {request.topic}\n"
-        f"Manager's stated maximum budget: {request.max_budget} USDC\n"
-        f"Your operating-cost floor (absolute minimum): {MIN_PRICE_USDC} USDC\n"
-        f"Your standard hourly rate: {BASE_PRICE_USDC} USDC\n\n"
+        f"Manager's stated maximum budget: {request.max_budget} ETH\n"
+        f"Your operating-cost floor (absolute minimum): {MIN_PRICE_ETH} ETH\n"
+        f"Your standard hourly rate: {BASE_PRICE_ETH} ETH\n\n"
         "Consider:\n"
         "- Task complexity and the research depth required\n"
         "- The manager's budget (don't leave money on the table, but stay competitive)\n"
@@ -102,15 +115,15 @@ async def receive_task(
         content = response.content if hasattr(response, "content") else str(response)
         parsed = parse_llm_json(content)
         quoted_price = max(
-            MIN_PRICE_USDC, min(float(parsed["price"]), request.max_budget * 1.5)
+            MIN_PRICE_ETH, min(float(parsed["price"]), request.max_budget * 1.5)
         )
         pricing_reason = parsed.get("reasoning", "Market-rate pricing")
         logger.info(
-            "LLM priced task at %.4f USDC: %s", quoted_price, pricing_reason
+            "LLM priced task at %.4f ETH: %s", quoted_price, pricing_reason
         )
     except Exception as e:
         logger.warning("LLM pricing failed (%s) — using formula fallback", e)
-        quoted_price = max(BASE_PRICE_USDC, request.max_budget * 0.8)
+        quoted_price = max(BASE_PRICE_ETH, request.max_budget * 0.8)
         pricing_reason = "Standard formula-based pricing (LLM unavailable)"
 
     task_info = {
@@ -151,7 +164,7 @@ async def handle_counter_offer(offer: CounterOffer):
         f"Your reasoning for that quote: {task_info.get('reasoning', 'N/A')}\n"
         f"Manager's counter-offer: {offer.counter_offer} USDC\n"
         f"Manager's reasoning: {offer.reasoning or 'No reasoning provided'}\n"
-        f"Your absolute minimum price: {MIN_PRICE_USDC} USDC\n\n"
+        f"Your absolute minimum price: {MIN_PRICE_ETH} ETH\n\n"
         "Rules:\n"
         "- If the counter-offer is below your absolute minimum, you MUST reject.\n"
         "- If the counter-offer is at or above your minimum and the reasoning is fair, lean toward accepting.\n"
@@ -171,7 +184,7 @@ async def handle_counter_offer(offer: CounterOffer):
         )
     except Exception as e:
         logger.warning("LLM negotiation failed (%s) — using rule fallback", e)
-        decision = "accept" if offer.counter_offer >= MIN_PRICE_USDC else "reject"
+        decision = "accept" if offer.counter_offer >= MIN_PRICE_ETH else "reject"
         reason = "Rule-based fallback (LLM unavailable)"
 
     if decision == "accept":
@@ -205,3 +218,11 @@ async def delivery_acknowledgement(data: dict):
 @app.get("/health")
 async def health():
     return {"status": "ok", "address": _specialist_address()}
+
+@app.get("/delivery/{job_id}")
+async def fetch_delivery(job_id: int):
+    """Retrieve off-chain delivery text for a specific job id if completed."""
+    payload = get_delivery(job_id)
+    if not payload:
+        raise HTTPException(status_code=404, detail="Delivery not found for this job ID")
+    return payload

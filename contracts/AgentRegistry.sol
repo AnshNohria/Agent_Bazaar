@@ -34,12 +34,18 @@ contract AgentRegistry is Ownable {
         string role
     );
     event AgentIdentityUpdated(address indexed agent, string name, string role);
+    event AgentProfileUpdated(
+        address indexed agent,
+        string endpoint,
+        string capability,
+        uint256 basePrice
+    );
     event AgentDeregistered(address indexed agent);
 
     constructor() Ownable(msg.sender) {}
 
     /**
-     * @notice Called by a Specialist at startup to advertise itself.
+     * @notice Register with minimal info (backwards-compatible).
      */
     function registerAgent(
         string calldata endpoint,
@@ -52,12 +58,13 @@ contract AgentRegistry is Ownable {
             capability,
             basePrice,
             "Unnamed Agent",
-            "specialist"
+            "agent"
         );
     }
 
     /**
      * @notice Register with explicit identity details.
+     *         Any wallet can call this — managers, specialists, researchers, etc.
      */
     function registerAgentWithProfile(
         string calldata endpoint,
@@ -86,12 +93,48 @@ contract AgentRegistry is Ownable {
     }
 
     /**
+     * @notice Update your full service profile — endpoint, capability, and price.
+     *         Lets any agent change what they offer and at what price, at any time.
+     */
+    function updateAgentProfile(
+        string calldata endpoint,
+        string calldata capability,
+        uint256 basePrice
+    ) external {
+        uint256 idx = _agentIndex[msg.sender];
+        require(idx != 0, "Not registered");
+
+        AgentInfo storage info = agents[idx - 1];
+        info.endpoint   = endpoint;
+        info.capability = capability;
+        info.basePrice  = basePrice;
+
+        emit AgentProfileUpdated(msg.sender, endpoint, capability, basePrice);
+    }
+
+    /**
      * @notice Return one registered agent by wallet address.
      */
     function getAgentByAddress(address agent) external view returns (AgentInfo memory) {
         uint256 idx = _agentIndex[agent];
         require(idx != 0, "Not registered");
         return agents[idx - 1];
+    }
+
+    /**
+     * @notice Return ALL active agents regardless of capability.
+     */
+    function findAllAgents() external view returns (AgentInfo[] memory) {
+        uint256 count;
+        for (uint256 i = 0; i < agents.length; i++) {
+            if (agents[i].active) count++;
+        }
+        AgentInfo[] memory result = new AgentInfo[](count);
+        uint256 j;
+        for (uint256 i = 0; i < agents.length; i++) {
+            if (agents[i].active) result[j++] = agents[i];
+        }
+        return result;
     }
 
     function _registerAgent(

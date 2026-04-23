@@ -24,7 +24,7 @@ from shared.blockchain import (
 )
 from shared.config import SPECIALIST_PRIVATE_KEY
 from shared.models import DeliveryPayload
-from specialist.state import get_pending_task_for_manager
+from specialist.state import get_pending_task_for_manager, store_delivery
 from specialist.worker import execute_task
 
 logger = logging.getLogger(__name__)
@@ -121,6 +121,10 @@ async def _process_job(w3, escrow, job_id: int, manager_address: str, callback_u
         job_id=job_id,
         result_text=result_text,
     )
+    
+    # Store locally for the frontend browser to fetch via GET
+    store_delivery(job_id, delivery.model_dump())
+    
     try:
         async with httpx.AsyncClient() as client:
             resp = await client.post(
@@ -130,4 +134,4 @@ async def _process_job(w3, escrow, job_id: int, manager_address: str, callback_u
             )
             logger.info("Delivery POST status: %d", resp.status_code)
     except Exception as e:
-        logger.error("Failed to deliver result to manager: %s", e)
+        logger.error("Failed to deliver result to manager off-chain webhook: %s", e)

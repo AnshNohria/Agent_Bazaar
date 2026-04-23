@@ -45,17 +45,14 @@ MANAGER_ROLE: str = os.getenv("MANAGER_ROLE", "manager")
 SPECIALIST_NAME: str = os.getenv("SPECIALIST_NAME", "Specialist Agent")
 SPECIALIST_ROLE: str = os.getenv("SPECIALIST_ROLE", "specialist")
 SPECIALIST_CAPABILITY: str = os.getenv("SPECIALIST_CAPABILITY", "web_research")
-SPECIALIST_BASE_PRICE_USDC: float = _env_float("SPECIALIST_BASE_PRICE_USDC", 0.03)
+SPECIALIST_BASE_PRICE_ETH: float = _env_float("SPECIALIST_BASE_PRICE_ETH", 0.03)
 
 # ── Contract addresses (populated after deployment) ──────────
+# The BAZAAR_FACTORY_ADDRESS is the single address you need.
+# Registry & Escrow are auto-derived from the factory on first use.
+BAZAAR_FACTORY_ADDRESS: str = os.getenv("BAZAAR_FACTORY_ADDRESS", "")
 AGENT_REGISTRY_ADDRESS: str = os.getenv("AGENT_REGISTRY_ADDRESS", "")
 AGENT_ESCROW_ADDRESS: str = os.getenv("AGENT_ESCROW_ADDRESS", "")
-
-# Base Sepolia testnet USDC (Circle faucet)
-USDC_TOKEN_ADDRESS: str = os.getenv(
-    "USDC_TOKEN_ADDRESS",
-    "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-)
 
 # ── Specialist server ────────────────────────────────────────
 SPECIALIST_HOST: str = os.getenv("SPECIALIST_HOST", "127.0.0.1")
@@ -68,7 +65,7 @@ ORACLE_PORT: int = int(os.getenv("ORACLE_PORT", "8002"))
 # ── Protocol constants ───────────────────────────────────────
 HASH_DEADLINE_SECONDS: int = 2 * 60 * 60       # 2 hours
 DELIVERY_DEADLINE_SECONDS: int = 1 * 60 * 60   # 1 hour
-USDC_DECIMALS: int = 6                          # USDC uses 6 decimals
+ETH_DECIMALS: int = 18                          # Native ETH uses 18 decimals
 
 # ── ABI loaders ──────────────────────────────────────────────
 _ABI_DIR = ROOT_DIR / "out"
@@ -91,11 +88,37 @@ def get_escrow_abi() -> list:
     return _load_abi("AgentEscrow")
 
 
-def usdc_to_wei(amount: float) -> int:
-    """Convert a human-readable USDC amount to its on-chain integer form."""
-    return int(amount * (10 ** USDC_DECIMALS))
+def get_factory_abi() -> list:
+    return _load_abi("BazaarFactory")
 
 
-def wei_to_usdc(amount: int) -> float:
-    """Convert an on-chain USDC integer back to human-readable form."""
-    return amount / (10 ** USDC_DECIMALS)
+def eth_to_wei(amount: float) -> int:
+    """Convert a human-readable ETH amount to its on-chain wei form."""
+    return int(amount * (10 ** ETH_DECIMALS))
+
+
+def wei_to_eth(amount: int) -> float:
+    """Convert an on-chain wei integer back to human-readable ETH."""
+    return amount / (10 ** ETH_DECIMALS)
+
+
+def resolve_addresses_from_factory() -> None:
+    """If BAZAAR_FACTORY_ADDRESS is set but Registry/Escrow are not,
+    read them from the factory contract on-chain."""
+    global AGENT_REGISTRY_ADDRESS, AGENT_ESCROW_ADDRESS
+
+    if not BAZAAR_FACTORY_ADDRESS:
+        return
+    if AGENT_REGISTRY_ADDRESS and AGENT_ESCROW_ADDRESS:
+        return  # already populated
+
+    from web3 import Web3
+
+    w3 = Web3(Web3.HTTPProvider(ALCHEMY_HTTPS_URL))
+    factory = w3.eth.contract(
+        address=Web3.to_checksum_address(BAZAAR_FACTORY_ADDRESS),
+        abi=get_factory_abi(),
+    )
+    registry_addr, escrow_addr = factory.functions.getProtocolAddresses().call()
+    AGENT_REGISTRY_ADDRESS = registry_addr
+    AGENT_ESCROW_ADDRESS = escrow_addr

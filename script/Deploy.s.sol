@@ -2,17 +2,22 @@
 pragma solidity ^0.8.20;
 
 import "forge-std/Script.sol";
+import "../contracts/BazaarFactory.sol";
 import "../contracts/AgentRegistry.sol";
 import "../contracts/AgentEscrow.sol";
-import "../contracts/MockUSDC.sol";
 
 contract DeployScript is Script {
     uint256 internal constant DEFAULT_ANVIL_KEY =
         uint256(0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80);
-    address internal constant BASE_SEPOLIA_USDC =
-        address(0x036CbD53842c5426634e7929541eC2318f3dCF7e);
 
-    function run() external returns (address registryAddress, address escrowAddress, address usdcAddress) {
+    function run()
+        external
+        returns (
+            address factoryAddress,
+            address registryAddress,
+            address escrowAddress
+        )
+    {
         bool isLocal = block.chainid == 31337 || block.chainid == 1337;
 
         // Never silently use the default Anvil private key on public testnets.
@@ -22,48 +27,38 @@ contract DeployScript is Script {
             deployerKey = DEFAULT_ANVIL_KEY;
         }
 
-        bool deployMockUsdc = vm.envOr("DEPLOY_MOCK_USDC", false);
-        address envUsdcAddress = vm.envOr("USDC_TOKEN_ADDRESS", address(0));
-
         vm.startBroadcast(deployerKey);
 
-        if (deployMockUsdc) {
-            MockUSDC mockUsdc = new MockUSDC();
-            usdcAddress = address(mockUsdc);
-        } else if (envUsdcAddress != address(0)) {
-            usdcAddress = envUsdcAddress;
-        } else {
-            require(!isLocal, "Set USDC_TOKEN_ADDRESS or DEPLOY_MOCK_USDC=1 for local deployments");
-            usdcAddress = BASE_SEPOLIA_USDC;
-        }
-
-        AgentRegistry registry = new AgentRegistry();
-        AgentEscrow escrow = new AgentEscrow(usdcAddress);
+        // ── Deploy BazaarFactory (single transaction) ───────────
+        BazaarFactory factory = new BazaarFactory();
 
         vm.stopBroadcast();
 
-        registryAddress = address(registry);
-        escrowAddress = address(escrow);
+        factoryAddress   = address(factory);
+        registryAddress  = address(factory.registry());
+        escrowAddress    = address(factory.escrow());
 
-        _writeDeploymentJson(vm.addr(deployerKey), registryAddress, escrowAddress, usdcAddress);
+        _writeDeploymentJson(vm.addr(deployerKey), factoryAddress, registryAddress, escrowAddress);
 
         console.log("Network chain ID:", block.chainid);
         console.log("Deployer:", vm.addr(deployerKey));
+        console.log("BazaarFactory deployed to:", factoryAddress);
         console.log("AgentRegistry deployed to:", registryAddress);
         console.log("AgentEscrow   deployed to:", escrowAddress);
-        console.log("USDC used by escrow:", usdcAddress);
         console.log("");
-        console.log("Add to .env:");
+        console.log("Only ONE address needed -- set in .env:");
+        console.log("  BAZAAR_FACTORY_ADDRESS=%s", vm.toString(factoryAddress));
+        console.log("");
+        console.log("Legacy individual addresses (auto-derived from factory):");
         console.log("  AGENT_REGISTRY_ADDRESS=%s", vm.toString(registryAddress));
         console.log("  AGENT_ESCROW_ADDRESS=%s", vm.toString(escrowAddress));
-        console.log("  USDC_TOKEN_ADDRESS=%s", vm.toString(usdcAddress));
     }
 
     function _writeDeploymentJson(
         address deployer,
+        address factoryAddress,
         address registryAddress,
-        address escrowAddress,
-        address usdcAddress
+        address escrowAddress
     ) internal {
         string memory objectKey = "deployment";
         string memory path = string.concat(
@@ -75,9 +70,9 @@ contract DeployScript is Script {
 
         vm.serializeUint(objectKey, "chainId", block.chainid);
         vm.serializeAddress(objectKey, "deployer", deployer);
+        vm.serializeAddress(objectKey, "bazaarFactory", factoryAddress);
         vm.serializeAddress(objectKey, "agentRegistry", registryAddress);
-        vm.serializeAddress(objectKey, "agentEscrow", escrowAddress);
-        string memory finalJson = vm.serializeAddress(objectKey, "usdcToken", usdcAddress);
+        string memory finalJson = vm.serializeAddress(objectKey, "agentEscrow", escrowAddress);
         vm.writeJson(finalJson, path);
     }
 }

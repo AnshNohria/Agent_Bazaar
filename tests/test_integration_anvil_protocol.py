@@ -27,7 +27,7 @@ from deploy_local import (
     deploy_contract,
     load_artifact,
     mint_and_transfer,
-    register_specialist,
+    register_agent,
 )
 from manager.tools.approve_payment import ApprovePaymentTool
 from manager.tools.fund_escrow import FundEscrowTool
@@ -92,7 +92,7 @@ def local_deployment() -> dict[str, str]:
         100 * 10**6,
     )
 
-    register_specialist(
+    register_agent(
         w3,
         registry_addr,
         registry_artifact["abi"],
@@ -111,14 +111,25 @@ def local_deployment() -> dict[str, str]:
         "escrow_addr": escrow_addr,
     }
 
+import shared.config as config_module
+
 
 @pytest.fixture()
 def patch_runtime(monkeypatch: pytest.MonkeyPatch, local_deployment: dict[str, str]):
     """Patch module-level constants so all tools point at the fresh deployment."""
+    # Patch blockchain module
     monkeypatch.setattr(blockchain_module, "ALCHEMY_HTTPS_URL", ANVIL_RPC)
     monkeypatch.setattr(blockchain_module, "AGENT_ESCROW_ADDRESS", local_deployment["escrow_addr"])
     monkeypatch.setattr(blockchain_module, "AGENT_REGISTRY_ADDRESS", local_deployment["registry_addr"])
     monkeypatch.setattr(blockchain_module, "USDC_TOKEN_ADDRESS", local_deployment["usdc_addr"])
+    monkeypatch.setattr(blockchain_module, "BAZAAR_FACTORY_ADDRESS", "")
+
+    # Patch config module (get_escrow_contract/get_registry_contract re-import from config)
+    monkeypatch.setattr(config_module, "ALCHEMY_HTTPS_URL", ANVIL_RPC)
+    monkeypatch.setattr(config_module, "AGENT_ESCROW_ADDRESS", local_deployment["escrow_addr"])
+    monkeypatch.setattr(config_module, "AGENT_REGISTRY_ADDRESS", local_deployment["registry_addr"])
+    monkeypatch.setattr(config_module, "USDC_TOKEN_ADDRESS", local_deployment["usdc_addr"])
+    monkeypatch.setattr(config_module, "BAZAAR_FACTORY_ADDRESS", "")
 
     monkeypatch.setattr(fund_escrow_module, "AGENT_ESCROW_ADDRESS", local_deployment["escrow_addr"])
     monkeypatch.setattr(fund_escrow_module, "MANAGER_PRIVATE_KEY", MANAGER_KEY)
