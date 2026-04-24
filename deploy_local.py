@@ -172,7 +172,7 @@ def main():
     register_agent(
         w3, registry_addr, registry_abi,
         researcher_key,
-        "http://127.0.0.1:8100",
+        "http://127.0.0.1:8002",
         "web_research",
         25_000_000_000_000_000,  # 0.025 ETH
         "Anvil Researcher",

@@ -352,3 +352,14 @@ async def websocket_endpoint(ws: WebSocket):
 @app.get("/health")
 async def health():
     return {"status": "ok", "role": "manager", "address": _manager_address()}
+
+
+@app.get("/info")
+async def info():
+    """Return Manager wallet address so the frontend can send it funds."""
+    return {
+        "manager_address": _manager_address(),
+        "chain_id": 31337,
+        "rpc_url": "http://127.0.0.1:8545",
+    }
+

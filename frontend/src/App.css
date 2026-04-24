@@ -33,6 +33,7 @@
   font-weight: 700;
   background: linear-gradient(90deg, #fff, rgba(255,255,255,0.6));
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
   letter-spacing: -0.02em;
 }
@@ -162,6 +163,7 @@
   font-weight: 600;
   background: linear-gradient(135deg, #fff, rgba(255,255,255,0.6));
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
@@ -281,6 +283,232 @@
   letter-spacing: 0.02em;
 }
 
+/* ── Wallet Bar ──────────────────────────────────────────── */
+.wallet-bar {
+  flex-shrink: 0;
+  padding: 0.625rem 1.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.wallet-connect-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: 10px;
+  border: 1px solid rgba(176, 38, 255, 0.3);
+  background: linear-gradient(135deg, rgba(176, 38, 255, 0.08), rgba(0, 240, 255, 0.05));
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  width: 100%;
+  justify-content: center;
+}
+
+.wallet-connect-btn:hover {
+  background: linear-gradient(135deg, rgba(176, 38, 255, 0.15), rgba(0, 240, 255, 0.1));
+  border-color: rgba(176, 38, 255, 0.5);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(176, 38, 255, 0.15);
+}
+
+.wallet-connected-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.wallet-info {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(0, 255, 136, 0.06);
+  border: 1px solid rgba(0, 255, 136, 0.15);
+}
+
+.wallet-address {
+  color: var(--accent-green);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+}
+
+.wallet-balance {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.75rem;
+}
+
+.wallet-fund-toggle {
+  padding: 0.375rem 0.875rem;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  background: rgba(0, 240, 255, 0.05);
+  color: var(--accent-cyan);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.wallet-fund-toggle:hover,
+.wallet-fund-toggle.active {
+  background: rgba(0, 240, 255, 0.1);
+  border-color: rgba(0, 240, 255, 0.4);
+}
+
+.manager-info {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(176, 38, 255, 0.06);
+  border: 1px solid rgba(176, 38, 255, 0.15);
+  margin-left: auto;
+}
+
+.manager-label {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.manager-address {
+  color: rgba(176, 140, 255, 0.9);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+}
+
+.manager-balance {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.75rem;
+}
+
+.wallet-disconnect-btn {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.wallet-disconnect-btn:hover {
+  background: rgba(255, 60, 60, 0.1);
+  border-color: rgba(255, 60, 60, 0.3);
+  color: #FF6B6B;
+}
+
+/* ── Fund Panel ──────────────────────────────────────────── */
+.fund-panel {
+  margin-top: 0.625rem;
+  animation: slideDown 0.2s ease-out;
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fund-panel-inner {
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.04), rgba(176, 38, 255, 0.03));
+  border: 1px solid rgba(0, 240, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.fund-label {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.fund-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fund-input {
+  flex: 1;
+  max-width: 120px;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.3);
+  color: #fff;
+  font-size: 0.9rem;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.fund-input:focus {
+  border-color: rgba(0, 240, 255, 0.4);
+}
+
+.fund-input-suffix {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.fund-send-btn {
+  padding: 0.4rem 1rem;
+  border-radius: 8px;
+  border: none;
+  background: linear-gradient(135deg, var(--accent-cyan), rgba(0, 200, 220, 1));
+  color: var(--bg-deep);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.fund-send-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 240, 255, 0.3);
+}
+
+.fund-send-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fund-success {
+  font-size: 0.78rem;
+  color: var(--accent-green);
+  padding: 0.375rem 0.625rem;
+  border-radius: 6px;
+  background: rgba(0, 255, 136, 0.06);
+  border: 1px solid rgba(0, 255, 136, 0.15);
+}
+
+.fund-success code {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0.1em 0.4em;
+  border-radius: 4px;
+  font-size: 0.85em;
+}
+
 /* ── Scrollbar ───────────────────────────────────────────── */
 .chat-messages::-webkit-scrollbar {
   width: 6px;
@@ -308,5 +536,12 @@
   }
   .suggestion-chip {
     text-align: left;
+  }
+  .wallet-connected-row {
+    flex-wrap: wrap;
+  }
+  .manager-info {
+    margin-left: 0;
+    width: 100%;
   }
 }

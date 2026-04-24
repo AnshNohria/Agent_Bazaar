@@ -1,43 +1,88 @@
-"""Thread-safe shared state between the Specialist HTTP server and blockchain listener.
+"""Disk-backed shared state between the Specialist HTTP server and listener.
 
-The HTTP server stores pending task metadata here when it receives a /task POST.
-The blockchain listener reads it back when a JobCreated event fires so it knows
-the actual task type and topic (which are off-chain concepts, not stored on-chain).
+Since the server and listener run in separate processes, they need a file
+to share state. We use a simple sqlite database.
 """
 
-from __future__ import annotations
-
+import sqlite3
+import json
 import threading
 from typing import Optional
 
+DB_PATH = 'specialist_state.db'
 _lock = threading.Lock()
-_pending: dict[str, dict] = {}  # task_id → {task, topic, manager_address, ...}
 
+def _get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS pending_tasks (
+            task_id TEXT PRIMARY KEY,
+            manager_address TEXT,
+            info_json TEXT
+        )
+    ''')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS deliveries (
+            job_id INTEGER PRIMARY KEY,
+            payload_json TEXT
+        )
+    ''')
+    conn.commit()
+    return conn
+
+# init
+_get_db().close()
 
 def store_pending_task(task_id: str, info: dict) -> None:
     with _lock:
-        _pending[task_id] = info
-
+        conn = _get_db()
+        conn.execute(
+            'INSERT OR REPLACE INTO pending_tasks (task_id, manager_address, info_json) VALUES (?, ?, ?)',
+            (task_id, info.get('manager_address', '').lower(), json.dumps(info))
+        )
+        conn.commit()
+        conn.close()
 
 def get_pending_task_for_manager(manager_address: str) -> Optional[dict]:
-    """Return the most recent pending task from *manager_address*."""
     with _lock:
-        for task_id in reversed(list(_pending.keys())):
-            entry = _pending[task_id]
-            if entry.get("manager_address", "").lower() == manager_address.lower():
-                return {**entry, "task_id": task_id}
-        if _pending:
-            last_key = list(_pending.keys())[-1]
-            return {**_pending[last_key], "task_id": last_key}
+        conn = _get_db()
+        cur = conn.cursor()
+        # Get the most recent one for this manager
+        cur.execute(
+            'SELECT task_id, info_json FROM pending_tasks WHERE manager_address = ? ORDER BY rowid DESC LIMIT 1',
+            (manager_address.lower(),)
+        )
+        row = cur.fetchone()
+        if not row:
+            # Fallback to absolute last if manager didn't match
+            cur.execute('SELECT task_id, info_json FROM pending_tasks ORDER BY rowid DESC LIMIT 1')
+            row = cur.fetchone()
+        
+        conn.close()
+        
+        if row:
+            info = json.loads(row[1])
+            info['task_id'] = row[0]
+            return info
         return None
-
-_deliveries: dict[int, dict] = {} # job_id -> delivery payload dict
 
 def store_delivery(job_id: int, payload: dict) -> None:
     with _lock:
-        _deliveries[job_id] = payload
+        conn = _get_db()
+        conn.execute(
+            'INSERT OR REPLACE INTO deliveries (job_id, payload_json) VALUES (?, ?)',
+            (job_id, json.dumps(payload))
+        )
+        conn.commit()
+        conn.close()
 
 def get_delivery(job_id: int) -> Optional[dict]:
     with _lock:
-        return _deliveries.get(job_id)
-
+        conn = _get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT payload_json FROM deliveries WHERE job_id = ?', (job_id,))
+        row = cur.fetchone()
+        conn.close()
+        if row:
+            return json.loads(row[0])
+        return None
