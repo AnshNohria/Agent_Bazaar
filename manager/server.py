@@ -26,11 +26,21 @@ from shared.config import (
     GROQ_API_KEY,
     GROQ_MODEL,
     MANAGER_PRIVATE_KEY,
+    ORACLE_HOST,
+    ORACLE_PORT,
     ORACLE_PRIVATE_KEY,
     HASH_DEADLINE_SECONDS,
     eth_to_wei,
 )
-from shared.models import TaskRequest, TaskQuote, CounterOffer, NegotiationOutcome, DeliveryPayload
+from shared.models import (
+    TaskRequest,
+    TaskQuote,
+    CounterOffer,
+    NegotiationOutcome,
+    DeliveryPayload,
+    DisputeRequest,
+    DisputeVerdict,
+)
 from shared.llm_utils import parse_llm_json
 from manager.agent import discover_specialists, verify_delivery
 from manager.tools.approve_payment import ApprovePaymentTool
@@ -48,6 +58,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Compatibility cache for callback-style delivery POSTs.
+_delivery_cache: dict[int, dict] = {}
 
 
 def _get_llm():
@@ -118,6 +131,20 @@ async def _negotiate_with_specialist(endpoint: str, task: str, topic: str, max_b
     except Exception as e:
         logger.warning("Failed to reach specialist at %s: %s", endpoint, e)
     return None
+
+
+async def _escalate_to_oracle(job_id: int, capability: str, topic: str, delivered_text: str) -> DisputeVerdict:
+    """Ask Oracle server to arbitrate the disputed delivery and submit on-chain verdict."""
+    oracle_url = f"http://{ORACLE_HOST}:{ORACLE_PORT}/judge"
+    req = DisputeRequest(
+        job_id=job_id,
+        original_task=f"{capability}: {topic}",
+        delivered_text=delivered_text,
+    )
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(oracle_url, json=req.model_dump(), timeout=60)
+        resp.raise_for_status()
+    return DisputeVerdict(**resp.json())
 
 
 async def _run_full_protocol(ws: WebSocket, user_message: str):
@@ -255,6 +282,11 @@ async def _run_full_protocol(ws: WebSocket, user_message: str):
             job = escrow.functions.getJob(job_id).call()
             on_chain_status = job[5]  # enum index
 
+            cached = _delivery_cache.get(job_id)
+            if cached:
+                delivery = cached
+                break
+
             if on_chain_status >= 1:  # HashSubmitted or beyond
                 # Try to fetch delivery from specialist
                 try:
@@ -301,23 +333,52 @@ async def _run_full_protocol(ws: WebSocket, user_message: str):
         try:
             pay_result = ApprovePaymentTool()._run(job_id=job_id)
             await _send_status(ws, "status", f"✅ Payment released! {pay_result}")
+            await _send_status(ws, "report", result_text, data={
+                "specialist": chosen_name,
+                "price": chosen_price,
+                "job_id": job_id,
+                "topic": topic,
+            })
         except Exception as e:
             await _send_status(ws, "error", f"⚠️ Payment release failed: {e}")
     else:
         await _send_status(ws, "status", f"❌ Quality check **FAILED**: _{reason}_. Raising dispute...")
         try:
             RaiseDisputeTool()._run(job_id=job_id)
-            await _send_status(ws, "status", "⚖️ Dispute raised on-chain. Oracle will arbitrate.")
+            await _send_status(ws, "status", "⚖️ Dispute raised on-chain. Waiting for Oracle decision...")
+
+            verdict = await _escalate_to_oracle(job_id, capability, topic, result_text)
+            if verdict.verdict == 1:
+                await _send_status(
+                    ws,
+                    "status",
+                    f"⚖️ Oracle decision: **Specialist wins** — _{verdict.reasoning or 'work judged adequate'}_."
+                )
+                await _send_status(ws, "report", result_text, data={
+                    "specialist": chosen_name,
+                    "price": chosen_price,
+                    "job_id": job_id,
+                    "topic": topic,
+                })
+            else:
+                await _send_status(
+                    ws,
+                    "status",
+                    f"⚖️ Oracle decision: **Manager wins** — _{verdict.reasoning or 'work judged inadequate'}_."
+                )
+                await _send_status(
+                    ws,
+                    "report",
+                    "Oracle judged the delivery inadequate. Escrow refunded to Manager.",
+                    data={
+                        "specialist": chosen_name,
+                        "price": chosen_price,
+                        "job_id": job_id,
+                        "topic": topic,
+                    },
+                )
         except Exception as e:
             await _send_status(ws, "error", f"Dispute failed: {e}")
-
-    # ── Step 9: Send the final report ─────────────────────────
-    await _send_status(ws, "report", result_text, data={
-        "specialist": chosen_name,
-        "price": chosen_price,
-        "job_id": job_id,
-        "topic": topic,
-    })
 
 
 # ── WebSocket endpoint ────────────────────────────────────────
@@ -347,6 +408,14 @@ async def websocket_endpoint(ws: WebSocket):
         logger.info("WebSocket client disconnected")
     except Exception as e:
         logger.error("WebSocket error: %s", e)
+
+
+@app.post("/delivery")
+async def delivery(payload: DeliveryPayload):
+    """Compatibility endpoint for callback-style Specialist delivery POST."""
+    _delivery_cache[payload.job_id] = payload.model_dump()
+    logger.info("Callback delivery received for job %d", payload.job_id)
+    return {"status": "received", "job_id": payload.job_id}
 
 
 @app.get("/health")

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import sys
 import threading
 
 import uvicorn
@@ -19,14 +18,14 @@ import uvicorn
 from shared.blockchain import get_registry_contract, get_w3, send_tx
 from shared.config import (
     AGENT_REGISTRY_ADDRESS,
-    SPECIALIST_BASE_PRICE_USDC,
+    SPECIALIST_BASE_PRICE_ETH,
     SPECIALIST_CAPABILITY,
     SPECIALIST_HOST,
     SPECIALIST_NAME,
     SPECIALIST_PORT,
     SPECIALIST_PRIVATE_KEY,
     SPECIALIST_ROLE,
-    usdc_to_wei,
+    eth_to_wei,
 )
 from specialist.listener import listen_and_execute
 from specialist.server import app
@@ -49,7 +48,7 @@ def register_on_chain():
     registry = get_registry_contract(w3)
     endpoint = f"http://{SPECIALIST_HOST}:{SPECIALIST_PORT}"
     capability = SPECIALIST_CAPABILITY
-    base_price = usdc_to_wei(SPECIALIST_BASE_PRICE_USDC)
+    base_price = eth_to_wei(SPECIALIST_BASE_PRICE_ETH)
 
     try:
         tx = send_tx(

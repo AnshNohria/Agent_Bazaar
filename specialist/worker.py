@@ -8,12 +8,31 @@ tool, RAG pipeline, etc.
 from __future__ import annotations
 
 import logging
+import os
 
 from langchain_groq import ChatGroq
 
 from shared.config import GROQ_API_KEY, GROQ_MODEL
 
 logger = logging.getLogger(__name__)
+
+
+def _forced_bad_output_enabled() -> bool:
+    return bool(os.getenv("FORCE_BAD_OUTPUT", ""))
+
+
+def _forced_bad_output(task: str, topic: str) -> str:
+    """Return deterministic garbage text for dispute-path testing."""
+    custom = os.getenv("FORCE_BAD_OUTPUT_TEXT", "").strip()
+    if custom:
+        return custom
+
+    return (
+        "@@@ GARBAGE OUTPUT MODE ENABLED @@@\n"
+        f"task={task} topic={topic}\n"
+        "zzzz qqqq 12345 !! nonsense-token-stream !!\n"
+        "This content is intentionally off-topic and low quality for oracle-manager-win testing."
+    )
 
 
 def _get_llm() -> ChatGroq:
@@ -31,6 +50,12 @@ def execute_task(task: str, topic: str) -> str:
     A production system would dispatch to real tools here.
     """
     logger.info("Executing task '%s' on topic '%s'", task, topic)
+
+    if _forced_bad_output_enabled():
+        logger.warning(
+            "FORCE_BAD_OUTPUT is set — skipping LLM task execution and returning hardcoded garbage output"
+        )
+        return _forced_bad_output(task, topic)
 
     if task == "web_research":
         return _do_web_research(topic)
