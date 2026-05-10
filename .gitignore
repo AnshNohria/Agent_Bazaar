@@ -1,8 +1,8 @@
-# Secrets
+# ── Secrets ───────────────────────────────────────────────────
 .env
 wallet.json
 
-# Python
+# ── Python ───────────────────────────────────────────────────
 __pycache__/
 *.pyc
 *.pyo
@@ -11,19 +11,50 @@ venv/
 *.egg-info/
 dist/
 build/
+.pytest_cache/
 
-# Foundry
+# ── Foundry ──────────────────────────────────────────────────
 out/
 cache/
 lib/
+broadcast/
 
-# Node (if any)
+# ── Deployment artifacts (auto-generated) ────────────────────
+deployments/*.json
+
+# ── Node / Frontend ─────────────────────────────────────────
 node_modules/
+frontend/dist/
 
-# IDE
+# ── Runtime artifacts ────────────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+
+# ── IDE ──────────────────────────────────────────────────────
 .vscode/
 .idea/
+*.swp
+*.swo
+*~
 
-# OS
+# ── OS ───────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
+*:Zone.Identifier
+*:SandBoxSafeFile
+
+# ── Research paper build artifacts ───────────────────────────
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+
+# ── Miscellaneous ────────────────────────────────────────────
+*.docx
+template_extracted.txt
